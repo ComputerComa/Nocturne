@@ -13,6 +13,7 @@ public sealed class MqttBridge
     private readonly Channel<(string Command, string Value)> _commands = Channel.CreateUnbounded<(string, string)>();
     private readonly Channel<bool> _publish = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
     private bool _announce;
+    private string? _sentArt;
 
     public bool Connected { get; private set; }
     public event Action? Changed;
@@ -26,6 +27,8 @@ public sealed class MqttBridge
         hub.Apps.Changed += RequestPublish;
         hub.Media.Changed += RequestPublish;
         hub.Tv.Changed += RequestPublish;
+        hub.Volume.Changed += RequestPublish;
+        hub.Artwork.Changed += RequestPublish;
     }
 
     public void Start(CancellationToken ct)
@@ -127,7 +130,17 @@ public sealed class MqttBridge
                     _announce = false;
                     await SendAsync(_topics.Topic, _topics.Payload().ToJsonString(), retain: false).ConfigureAwait(false);
                     await SendAsync(_topics.Availability, "online").ConfigureAwait(false);
+                    await SendAsync(_topics.PlayerInfo, _topics.InfoJson()).ConfigureAwait(false);
+                    _sentArt = null;
                 }
+                // The picture goes first, so that it is there when the state mentions it.
+                var art = _hub.Artwork.Current;
+                if (_sentArt != (art?.Id ?? ""))
+                {
+                    await _client.PublishBinaryAsync(_topics.PlayerArt, art?.Bytes ?? [], MqttQualityOfServiceLevel.AtLeastOnce, retain: true, ct).ConfigureAwait(false);
+                    _sentArt = art?.Id ?? "";
+                }
+                await SendAsync(_topics.PlayerState, _hub.Snapshot(art).ToJsonString()).ConfigureAwait(false);
                 await SendAsync(_topics.AppState, _hub.CurrentApp).ConfigureAwait(false);
                 if (_hub.Media.Available) await SendAsync(_topics.MediaState, Discovery.MediaJson(_hub.Media.State)).ConfigureAwait(false);
                 if (_hub.Tv.Enabled)

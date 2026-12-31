@@ -27,6 +27,20 @@ public static class Shell
         if (process.ExitCode != 0) throw new InvalidOperationException($"{command} failed with code {process.ExitCode}");
     }
 
+    /// <summary>Runs a command and returns what it printed.</summary>
+    public static async Task<string> ReadAsync(string command, params string[] args)
+    {
+        using var process = Process.Start(new ProcessStartInfo(command, args)
+            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })
+            ?? throw new InvalidOperationException($"{command} did not start");
+        process.ErrorDataReceived += (_, _) => { };
+        process.BeginErrorReadLine();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var text = await process.StandardOutput.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
+        await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+        return process.ExitCode == 0 ? text : throw new InvalidOperationException($"{command} failed with code {process.ExitCode}");
+    }
+
     /// <summary>Expands ~/ at the start of a value, also after an = as in --user-data-dir=~/x.</summary>
     public static string ExpandHome(string arg)
     {

@@ -14,7 +14,15 @@ public sealed class Discovery(Config config, bool media, bool tv)
     public string MediaState => $"nocturne/{_id}/media";
     public string TvState => $"nocturne/{_id}/tv";
     public string TvAvailability => $"nocturne/{_id}/tv/availability";
+    /// <summary>These three are for the Home Assistant plugin, which adds a media player.</summary>
+    public string PlayerInfo => $"nocturne/{_id}/info";
+    public string PlayerState => $"nocturne/{_id}/player";
+    public string PlayerArt => $"nocturne/{_id}/art";
     public string CommandPrefix => $"nocturne/{_id}/command/";
+
+    private static string Version => typeof(Discovery).Assembly.GetName().Version!.ToString(3);
+
+    public string InfoJson() => new JsonObject { ["id"] = _id, ["name"] = config.Mqtt.DeviceName, ["version"] = Version }.ToJsonString();
 
     public JsonObject Payload()
     {
@@ -87,7 +95,7 @@ public sealed class Discovery(Config config, bool media, bool tv)
             {
                 ["ids"] = new JsonArray(_id), ["name"] = config.Mqtt.DeviceName, ["mdl"] = "Nocturne",
             },
-            ["o"] = new JsonObject { ["name"] = "nocturne", ["sw"] = typeof(Discovery).Assembly.GetName().Version!.ToString(3) },
+            ["o"] = new JsonObject { ["name"] = "nocturne", ["sw"] = Version },
             ["cmps"] = entities,
         };
     }

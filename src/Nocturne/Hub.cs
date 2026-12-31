@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+
 namespace Nocturne;
 
 /// <summary>The one place that commands from the screen, Home Assistant and the command line go through.</summary>
@@ -13,6 +16,8 @@ public sealed class Hub(Config config, Tv tv, Media media, Desktop? desktop = nu
     public Desktop? Desktop => desktop;
     public Tv Tv => tv;
     public Media Media => media;
+    public Volume Volume { get; } = new();
+    public Artwork Artwork { get; } = new(media);
 
     public event Action? QuitRequested;
 
@@ -21,6 +26,7 @@ public sealed class Hub(Config config, Tv tv, Media media, Desktop? desktop = nu
     public void Start()
     {
         media.WatchAsync(_stop.Token).Forget("media");
+        Volume.WatchAsync(_stop.Token).Forget("volume");
         if (config.HomeKey.Length > 0) desktop?.OnKey(config.HomeKey, () => ExecuteAsync("app", Home).Forget("home key"));
         if (!tv.Enabled) return;
         tv.PollAsync(_stop.Token).Forget("TV");
@@ -42,6 +48,11 @@ public sealed class Hub(Config config, Tv tv, Media media, Desktop? desktop = nu
             case "quit": QuitRequested?.Invoke(); break;
             case "stop": await Apps.StopAsync().ConfigureAwait(false); break;
             case "media": await media.SendAsync(value).ConfigureAwait(false); break;
+            case "seek" when double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds):
+                await media.SeekAsync(seconds).ConfigureAwait(false); break;
+            case "volume" when int.TryParse(value, out var level) && level is >= 0 and <= 100:
+                await Volume.SetAsync(level).ConfigureAwait(false); break;
+            case "mute" when value is "ON" or "OFF": await Volume.MuteAsync(value == "ON").ConfigureAwait(false); break;
             case "power": await PowerAsync(value).ConfigureAwait(false); break;
             case "tv_power" when value == "ON": await tv.OnAsync(TimeSpan.FromSeconds(8)).ConfigureAwait(false); break;
             case "tv_power" when value == "OFF": await tv.OffAsync().ConfigureAwait(false); break;
@@ -51,6 +62,26 @@ public sealed class Hub(Config config, Tv tv, Media media, Desktop? desktop = nu
             case "tv_mute" when value is "ON" or "OFF": await tv.SetMuteAsync(value == "ON").ConfigureAwait(false); break;
             default: throw new ArgumentException($"can't run \"{command}\" with \"{value}\"");
         }
+    }
+
+    /// <summary>All that the Home Assistant plugin shows, except the artwork itself.</summary>
+    public JsonObject Snapshot(Picture? art)
+    {
+        var state = media.State;
+        return new()
+        {
+            ["app"] = CurrentApp,
+            ["apps"] = new JsonArray([Home, .. config.Apps.Select(a => (JsonNode)a.Name)]),
+            ["media"] = !media.Available ? null : new JsonObject
+            {
+                ["status"] = state.Status, ["title"] = state.Title, ["artist"] = state.Artist, ["album"] = state.Album,
+                ["duration"] = state.Duration, ["position"] = state.Position,
+                ["position_at"] = state.Position is null ? null : state.At.ToUnixTimeMilliseconds() / 1000.0,
+                ["art"] = art?.Id, ["art_type"] = art?.Type,
+            },
+            ["volume"] = Volume.State is not { } volume ? null
+                : new JsonObject { ["level"] = volume.Level, ["muted"] = volume.Muted },
+        };
     }
 
     public void Dispose()

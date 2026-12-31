@@ -49,12 +49,43 @@ public class DiscoveryTests
 
 public class SmallTests
 {
+    private static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch;
+
     [Fact]
     public void Media_line_is_read()
     {
-        Assert.Equal(new MediaState("playing", "Miles Davis", "So What"), MediaState.Parse("Playing\tMiles Davis\tSo What"));
-        Assert.Equal(MediaState.Idle, MediaState.Parse(""));
-        Assert.Equal(MediaState.Idle, MediaState.Parse("Stopped\t\t"));
+        Assert.Equal(new MediaState("playing", "Miles Davis", "So\tWhat", "Kind of Blue", 562, 1.5, Now, "file:///a.png", "feishin"),
+            MediaState.Parse("Playing\tfeishin\t562000000\t1500000\tfile:///a.png\tMiles Davis\tKind of Blue\tSo\tWhat", Now));
+        Assert.Equal(new MediaState("paused", "", "Live", At: Now, Player: "x"), MediaState.Parse("Paused\tx\t\t\t\t\t\tLive", Now));
+        Assert.Equal(MediaState.Idle, MediaState.Parse("", Now));
+        Assert.Equal(MediaState.Idle, MediaState.Parse("Stopped\t\t\t\t\t\t\t", Now));
+    }
+
+    [Theory]
+    [InlineData("playing", 11, 10, false)] // time passed
+    [InlineData("playing", 60, 10, true)]  // someone skipped ahead
+    [InlineData("paused", 1, 10, false)]
+    [InlineData("paused", 11, 10, true)]
+    public void Only_jumps_in_the_position_count_as_changes(string status, double position, double later, bool differs)
+    {
+        var old = new MediaState(status, "", "x", Position: 1, At: Now);
+        Assert.Equal(differs, (old with { Position = position, At = Now.AddSeconds(later) }).DiffersFrom(old));
+    }
+
+    [Fact]
+    public void Volume_is_read()
+    {
+        Assert.Equal(new VolumeState(40, false), VolumeState.Parse("Volume: 0.40\n"));
+        Assert.Equal(new VolumeState(100, true), VolumeState.Parse("Volume: 1.20 [MUTED]\n"));
+        Assert.Null(VolumeState.Parse("Node not found"));
+    }
+
+    [Fact]
+    public void Only_pictures_are_passed_on()
+    {
+        Assert.Equal("image/png", Artwork.Read([0x89, (byte)'P', (byte)'N', (byte)'G', 1])?.Type);
+        Assert.Null(Artwork.Read("<html>"u8.ToArray()));
+        Assert.Null(Artwork.Read([]));
     }
 
     [Fact]
@@ -69,6 +100,8 @@ public class SmallTests
     [Theory]
     [InlineData("power", "explode")]
     [InlineData("tv_volume", "101")]
+    [InlineData("volume", "101")]
+    [InlineData("seek", "-5")]
     [InlineData("app", "nope")]
     [InlineData("other", "")]
     public async Task Nonsense_commands_are_refused(string command, string value)

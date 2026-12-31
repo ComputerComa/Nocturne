@@ -50,7 +50,12 @@ defaults are used until it is fixed.
 
 With `mqtt.host` set and the MQTT integration on the same broker, one device appears by itself: an App
 selector, playback state with artist and title, play/pause, next, previous, restart and shut down, plus the TV
-when that is on. Anyone who can publish on the broker can use these, so give it a password.
+when that is on.
+
+For a media player with artwork, volume and seeking, also install the
+[NOCTURNE plugin](https://github.com/ComputerComa/nocturne-homeassistant). Volume needs `wpctl` on the PC.
+
+Anyone who can publish on the broker can use these, so give it a password.
 
 ## Logs
 
