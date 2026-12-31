@@ -1,0 +1,133 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:MediaLauncher"
+        x:Class="MediaLauncher.MainWindow"
+        x:DataType="local:MainViewModel"
+        Title="Media Launcher" Width="1920" Height="1080"
+        WindowState="FullScreen" WindowDecorations="None"
+        Background="#17212B" Foreground="#F4EFE4" FontFamily="fonts:Inter#Inter" Cursor="None">
+  <Window.Styles>
+    <Style Selector="TextBlock.quiet">
+      <Setter Property="FontSize" Value="30" />
+      <Setter Property="Foreground" Value="#AEBAC4" />
+    </Style>
+
+    <Style Selector="Button">
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+    </Style>
+
+    <Style Selector="Button.tile">
+      <Setter Property="Width" Value="440" />
+      <Setter Property="Height" Value="500" />
+      <Setter Property="Margin" Value="0,0,32,0" />
+      <Setter Property="Opacity" Value="0.7" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Width" Duration="0:0:0.18" Easing="CubicEaseOut" />
+          <DoubleTransition Property="Opacity" Duration="0:0:0.18" />
+        </Transitions>
+      </Setter>
+      <Setter Property="Template">
+        <ControlTemplate TargetType="Button">
+          <Border Name="Frame" Background="{TemplateBinding Background}" CornerRadius="20"
+                  BorderThickness="8" BorderBrush="Transparent" BackgroundSizing="OuterBorderEdge">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <!-- The current tile stays wide while the Power button has the focus, so nothing jumps. -->
+    <Style Selector="Button.tile.current">
+      <Setter Property="Width" Value="784" />
+    </Style>
+    <Style Selector="Button.tile:focus">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.tile:focus /template/ Border#Frame">
+      <Setter Property="BorderBrush" Value="#F4EFE4" />
+    </Style>
+
+    <Style Selector="Button.plain">
+      <Setter Property="FontSize" Value="32" />
+      <Setter Property="Foreground" Value="#F4EFE4" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <ControlTemplate TargetType="Button">
+          <Border Name="Frame" Background="#2A3845" CornerRadius="14" Padding="36,18">
+            <ContentPresenter Name="Text" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.plain:focus">
+      <Setter Property="Foreground" Value="#17212B" />
+    </Style>
+    <Style Selector="Button.plain:focus /template/ Border#Frame">
+      <Setter Property="Background" Value="#F4EFE4" />
+    </Style>
+  </Window.Styles>
+
+  <!-- Laid out for 1920x1080 and scaled to whatever the screen is. -->
+  <Viewbox>
+    <Panel Width="1920" Height="1080">
+      <Grid RowDefinitions="Auto,*,Auto" Margin="96,72">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel>
+            <TextBlock Text="{Binding Time}" FontSize="104" FontWeight="Light" LineHeight="112" Margin="-6,0,0,0" />
+            <TextBlock Classes="quiet" Text="{Binding Date}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="10" Margin="0,22,0,0">
+            <TextBlock Classes="quiet" Text="{Binding HomeAssistant}" HorizontalAlignment="Right" />
+            <TextBlock Classes="quiet" Text="{Binding TvText}" HorizontalAlignment="Right" />
+          </StackPanel>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                      VerticalAlignment="Center" Margin="0,0,-32,0">
+          <ItemsControl Name="TileList" ItemsSource="{Binding Tiles}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:TileViewModel">
+                <Button Classes="tile" Background="{Binding Background}" Click="OnTileClick">
+                  <Grid RowDefinitions="Auto,*,Auto" Margin="36">
+                    <Path Data="{Binding Icon}" Fill="#F4EFE4" Width="112" Height="112" Stretch="Uniform" HorizontalAlignment="Left" />
+                    <TextBlock Text="{Binding Status}" FontSize="30" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                    <StackPanel Grid.Row="2">
+                      <TextBlock Text="{Binding Name}" FontSize="60" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding Subtitle}" FontSize="30" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" MinHeight="76">
+          <StackPanel VerticalAlignment="Center" Margin="0,0,48,0">
+            <TextBlock Text="{Binding Notice}" FontSize="30" Foreground="#FFC36B" TextWrapping="Wrap" MaxLines="2"
+                       TextTrimming="CharacterEllipsis"
+                       IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="{Binding NowPlaying}" FontSize="34" TextTrimming="CharacterEllipsis"
+                       IsVisible="{Binding NowPlaying, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Classes="quiet" Text="{Binding Hint}" FontSize="26"
+                       IsVisible="{Binding Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+          <Button Name="PowerButton" Grid.Column="1" Classes="plain" Content="Power" Click="OnPowerClick" VerticalAlignment="Center" />
+        </Grid>
+      </Grid>
+
+      <Panel Name="PowerMenu" IsVisible="False" Background="#D9101820">
+        <StackPanel Name="PowerItems" Width="520" Spacing="16" VerticalAlignment="Center">
+          <Button Classes="plain" Content="Sleep" Tag="sleep" Click="OnPowerAction" />
+          <Button Classes="plain" Content="Restart" Tag="restart" Click="OnPowerAction" />
+          <Button Classes="plain" Content="Shut down" Tag="shutdown" Click="OnPowerAction" />
+          <Button Classes="plain" Content="Turn TV off" Tag="tv" Click="OnPowerAction" IsVisible="{Binding HasTv}" />
+          <Button Classes="plain" Content="Cancel" Click="OnPowerAction" />
+        </StackPanel>
+      </Panel>
+    </Panel>
+  </Viewbox>
+</Window>

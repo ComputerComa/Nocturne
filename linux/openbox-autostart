@@ -1,0 +1,6 @@
+# Copy to ~/.config/openbox/autostart.
+# The launcher handles the screen, so keep X from blanking it during a film.
+xset s off -dpms
+
+# Start the launcher again if it ever crashes.
+(until medialauncher; do sleep 2; done) >"$HOME/.medialauncher.log" 2>&1 &
