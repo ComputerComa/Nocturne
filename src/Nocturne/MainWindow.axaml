@@ -1,15 +1,22 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="using:MediaLauncher"
-        x:Class="MediaLauncher.MainWindow"
+        xmlns:local="using:Nocturne"
+        x:Class="Nocturne.MainWindow"
         x:DataType="local:MainViewModel"
-        Title="Media Launcher" Width="1920" Height="1080"
+        Title="NOCTURNE" Width="1920" Height="1080"
         WindowState="FullScreen" WindowDecorations="None"
-        Background="#17212B" Foreground="#F4EFE4" FontFamily="fonts:Inter#Inter" Cursor="None">
+        Foreground="#E9DDF8" FontFamily="fonts:Inter#Inter" Cursor="None">
+  <!-- The colors of the NOCTURNE boot screen. -->
+  <Window.Background>
+    <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset="0" Color="#100B19" />
+      <GradientStop Offset="1" Color="#06040B" />
+    </LinearGradientBrush>
+  </Window.Background>
   <Window.Styles>
     <Style Selector="TextBlock.quiet">
       <Setter Property="FontSize" Value="30" />
-      <Setter Property="Foreground" Value="#AEBAC4" />
+      <Setter Property="Foreground" Value="#A99BBD" />
     </Style>
 
     <Style Selector="Button">
@@ -44,26 +51,26 @@
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Button.tile:focus /template/ Border#Frame">
-      <Setter Property="BorderBrush" Value="#F4EFE4" />
+      <Setter Property="BorderBrush" Value="#B794F6" />
     </Style>
 
     <Style Selector="Button.plain">
       <Setter Property="FontSize" Value="32" />
-      <Setter Property="Foreground" Value="#F4EFE4" />
+      <Setter Property="Foreground" Value="#E9DDF8" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="Template">
         <ControlTemplate TargetType="Button">
-          <Border Name="Frame" Background="#2A3845" CornerRadius="14" Padding="36,18">
+          <Border Name="Frame" Background="#241A35" CornerRadius="14" Padding="36,18">
             <ContentPresenter Name="Text" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" />
           </Border>
         </ControlTemplate>
       </Setter>
     </Style>
     <Style Selector="Button.plain:focus">
-      <Setter Property="Foreground" Value="#17212B" />
+      <Setter Property="Foreground" Value="#100B19" />
     </Style>
     <Style Selector="Button.plain:focus /template/ Border#Frame">
-      <Setter Property="Background" Value="#F4EFE4" />
+      <Setter Property="Background" Value="#E9DDF8" />
     </Style>
   </Window.Styles>
 
@@ -77,25 +84,40 @@
             <TextBlock Classes="quiet" Text="{Binding Date}" />
           </StackPanel>
           <StackPanel Grid.Column="1" Spacing="10" Margin="0,22,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="22" HorizontalAlignment="Right" Margin="0,0,-14,12">
+              <Path Width="40" Height="44" Stretch="Uniform" VerticalAlignment="Center"
+                    Data="M62,2 A48,48 0 1 0 94,72 A40,40 0 1 1 62,2 Z">
+                <Path.Fill>
+                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                    <GradientStop Offset="0" Color="#E9D5FF" />
+                    <GradientStop Offset="0.45" Color="#B794F6" />
+                    <GradientStop Offset="1" Color="#7042C1" />
+                  </LinearGradientBrush>
+                </Path.Fill>
+              </Path>
+              <TextBlock Text="NOCTURNE" FontSize="44" FontWeight="Light" LetterSpacing="14" VerticalAlignment="Center" />
+            </StackPanel>
             <TextBlock Classes="quiet" Text="{Binding HomeAssistant}" HorizontalAlignment="Right" />
             <TextBlock Classes="quiet" Text="{Binding TvText}" HorizontalAlignment="Right" />
           </StackPanel>
         </Grid>
 
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
-                      VerticalAlignment="Center" Margin="0,0,-32,0">
+                      VerticalAlignment="Center" Margin="-96,0,-96,0">
           <ItemsControl Name="TileList" ItemsSource="{Binding Tiles}">
             <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Margin="96,0,64,0" /></ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="local:TileViewModel">
                 <Button Classes="tile" Background="{Binding Background}" Click="OnTileClick">
                   <Grid RowDefinitions="Auto,*,Auto" Margin="36">
-                    <Path Data="{Binding Icon}" Fill="#F4EFE4" Width="112" Height="112" Stretch="Uniform" HorizontalAlignment="Left" />
+                    <Path Data="{Binding Icon}" Fill="#E9DDF8" Width="112" Height="112" Stretch="Uniform" HorizontalAlignment="Left"
+                          IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNull}}" />
                     <TextBlock Text="{Binding Status}" FontSize="30" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                    <Image Source="{Binding Picture}" Height="112" MaxWidth="240" HorizontalAlignment="Left" />
                     <StackPanel Grid.Row="2">
-                      <TextBlock Text="{Binding Name}" FontSize="60" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding Name}" FontSize="54" FontWeight="SemiBold" />
                       <TextBlock Text="{Binding Subtitle}" FontSize="30" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                   </Grid>
@@ -115,17 +137,19 @@
             <TextBlock Classes="quiet" Text="{Binding Hint}" FontSize="26"
                        IsVisible="{Binding Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
-          <Button Name="PowerButton" Grid.Column="1" Classes="plain" Content="Power" Click="OnPowerClick" VerticalAlignment="Center" />
+          <Button Name="SystemButton" Grid.Column="1" Classes="plain" Content="System" Click="OnSystemClick" VerticalAlignment="Center" />
         </Grid>
       </Grid>
 
-      <Panel Name="PowerMenu" IsVisible="False" Background="#D9101820">
-        <StackPanel Name="PowerItems" Width="520" Spacing="16" VerticalAlignment="Center">
-          <Button Classes="plain" Content="Sleep" Tag="sleep" Click="OnPowerAction" />
-          <Button Classes="plain" Content="Restart" Tag="restart" Click="OnPowerAction" />
-          <Button Classes="plain" Content="Shut down" Tag="shutdown" Click="OnPowerAction" />
-          <Button Classes="plain" Content="Turn TV off" Tag="tv" Click="OnPowerAction" IsVisible="{Binding HasTv}" />
-          <Button Classes="plain" Content="Cancel" Click="OnPowerAction" />
+      <Panel Name="SystemMenu" IsVisible="False" Background="#E606040B">
+        <StackPanel Name="SystemItems" Width="520" Spacing="16" VerticalAlignment="Center">
+          <Button Classes="plain" Content="Settings" Tag="settings" Click="OnSystemAction" IsVisible="{Binding HasSettings}" />
+          <Button Classes="plain" Content="Sleep" Tag="sleep" Click="OnSystemAction" IsVisible="{Binding HasSleep}" />
+          <Button Classes="plain" Content="Restart" Tag="restart" Click="OnSystemAction" />
+          <Button Classes="plain" Content="Shut down" Tag="shutdown" Click="OnSystemAction" />
+          <Button Classes="plain" Content="Turn TV off" Tag="tv" Click="OnSystemAction" IsVisible="{Binding HasTv}" />
+          <Button Classes="plain" Content="Desktop" Tag="desktop" Click="OnSystemAction" />
+          <Button Classes="plain" Content="Cancel" Click="OnSystemAction" />
         </StackPanel>
       </Panel>
     </Panel>

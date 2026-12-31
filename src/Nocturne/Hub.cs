@@ -1,7 +1,7 @@
-namespace MediaLauncher;
+namespace Nocturne;
 
 /// <summary>The one place that commands from the screen, Home Assistant and the command line go through.</summary>
-public sealed class Hub(Config config, Tv tv, Media media) : IDisposable
+public sealed class Hub(Config config, Tv tv, Media media, Desktop? desktop = null) : IDisposable
 {
     public const string Home = "Home";
     public static readonly string[] PowerCommands = ["sleep", "restart", "shutdown"];
@@ -9,21 +9,27 @@ public sealed class Hub(Config config, Tv tv, Media media) : IDisposable
     private readonly CancellationTokenSource _stop = new();
 
     public Config Config => config;
-    public AppRunner Apps { get; } = new();
+    public AppRunner Apps { get; } = new(desktop);
+    public Desktop? Desktop => desktop;
     public Tv Tv => tv;
     public Media Media => media;
 
-    public string CurrentApp => Apps is { InFront: true, Running: { } app } ? app.Name : Home;
+    public event Action? QuitRequested;
+
+    public string CurrentApp => Apps is { InFront: true, Running: { } app } && app.Id != "settings" ? app.Name : Home;
 
     public void Start()
     {
         media.WatchAsync(_stop.Token).Forget("media");
+        if (config.HomeKey.Length > 0) desktop?.OnKey(config.HomeKey, () => ExecuteAsync("app", Home).Forget("home key"));
         if (!tv.Enabled) return;
         tv.PollAsync(_stop.Token).Forget("TV");
         if (!config.Tv.FollowPc) return;
         tv.OnAsync(TimeSpan.FromMinutes(1)).Forget("TV on at start");
         WatchForWakeAsync(_stop.Token).Forget("wake");
     }
+
+    public Task OpenSettingsAsync() => config.Settings is { } settings ? Apps.LaunchAsync(settings) : Task.CompletedTask;
 
     /// <summary>Runs a command by name. Throws ArgumentException when it makes no sense.</summary>
     public async Task ExecuteAsync(string command, string value)
@@ -33,6 +39,7 @@ public sealed class Hub(Config config, Tv tv, Media media) : IDisposable
         {
             case "app" when value == Home: await Apps.HomeAsync().ConfigureAwait(false); break;
             case "app": await Apps.LaunchAsync(Find(value)).ConfigureAwait(false); break;
+            case "quit": QuitRequested?.Invoke(); break;
             case "stop": await Apps.StopAsync().ConfigureAwait(false); break;
             case "media": await media.SendAsync(value).ConfigureAwait(false); break;
             case "power": await PowerAsync(value).ConfigureAwait(false); break;

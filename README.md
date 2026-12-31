@@ -1,82 +1,74 @@
-# Media Launcher
+# NOCTURNE
 
-A full-screen home screen for a media center PC, written in C# with Avalonia. It opens Jellyfin,
-YouTube and Navidrome, controls the TCL TV over RS232, and appears in Home Assistant as one device
-through MQTT discovery.
+A fullscreen home screen for a media center PC on Linux and Xorg, written in C# with Avalonia. It opens
+media apps such as Jellyfin, VacuumTube (YouTube) and Feishin (Navidrome), brings you back when they close,
+and can appear in Home Assistant through MQTT.
 
-Tested on a virtual 1080p screen with real Mosquitto and Home Assistant 2026.12.3, a simulated TV and
-stand-in web pages for the apps. Not tested yet: the M710q, the real TV, sleep and wake, and the real
-Jellyfin and YouTube apps.
+- [Install, update, roll back](docs/DEPLOYMENT.md)
 
-## Install (Debian 13)
+## Using it
 
-Start from a Debian install without a desktop, logged in as the user that will run the launcher.
+| Key | On the home screen |
+|---|---|
+| Arrows, Enter | Choose and open |
+| Esc | Cancel an app that is still starting |
+| Space | Play or pause |
+| Delete | Close the running app |
+| Menu key | System menu: settings, restart, shut down, desktop |
 
-    sudo apt install xserver-xorg openbox lightdm flatpak chromium playerctl pipewire-audio \
-        libicu76 libice6 libsm6 libfontconfig1
-    sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-    sudo flatpak install flathub org.jellyfin.JellyfinDesktop rocks.shy.VacuumTube
+The mouse works too, and hides when it rests. Closing an app returns to the home screen. Super+H returns from
+any app: apps with `keepRunning` (music) keep playing, others close.
 
-    sudo mkdir -p /opt/medialauncher
-    sudo tar xzf medialauncher-linux-x64.tar.gz -C /opt/medialauncher
-    sudo ln -s /opt/medialauncher/medialauncher /usr/local/bin/medialauncher
-    mkdir -p ~/.config/openbox
-    cp /opt/medialauncher/linux/openbox-rc.xml ~/.config/openbox/rc.xml
-    cp /opt/medialauncher/linux/openbox-autostart ~/.config/openbox/autostart
+"Desktop" in the System menu quits NOCTURNE. Start it again from the applications menu.
 
-    sudo usermod -aG dialout $USER        # access to the serial port
-    printf '[Seat:*]\nautologin-user=%s\nautologin-session=openbox\n' $USER |
-        sudo tee /etc/lightdm/lightdm.conf.d/50-medialauncher.conf
+From a script or another remote, as the user that runs it:
 
-If the last command says the folder is missing, create `/etc/lightdm/lightdm.conf.d` first. Reboot, and
-the launcher comes up. In Jellyfin, set the display mode to TV (Settings, Display). In each app, press F11
-once if it does not open full screen.
+    nocturne home | launch jellyfin | stop | quit | play-pause | next | previous
 
 ## Settings
 
-The first start writes `~/.config/medialauncher/config.json`. Edit it, then reboot.
+`~/.config/nocturne/config.json`, written on the first start. Restart NOCTURNE after a change
+(`pkill -x nocturne`, it comes back by itself). A mistake in the file is shown on the home screen, and the
+defaults are used until it is fixed.
 
-- `apps`: the tiles. Replace `CHANGE-ME` in Navidrome's address with your server. `icon` is `film`, `play`,
-  `music` or `app`. `keepRunning` leaves an app playing behind the home screen. `stop` is a command that
-  closes it cleanly, which Flatpak apps need.
-- `mqtt`: set `host`, and `username` and `password` if your broker wants them. The password is stored as
-  plain text in a file only your user can read.
-- `tv.enabled`: set to `true` once the serial cable works.
-- `tv.mode`: `power`, or `screen` if the TV ignores power on over RS232.
-- `tv.followPc`: TV on at start and wake, off at sleep and shutdown. The launcher then does the job of
-  `tv.service`, so do not install both.
-- `remotePower`: set to `false` to keep Home Assistant from sleeping, restarting or shutting down the PC.
-
-## Keys
-
-Arrows and Enter choose. Space plays or pauses, Delete closes what is running. The Home button or Super+H
-returns from any app: music keeps playing, other apps close. For other remotes, bind a button to one of these:
-
-    medialauncher home | launch jellyfin | stop | play-pause | next | previous | tv on | tv off
+- `apps`: the tiles.
+  - `id`, `name`, `subtitle`, `color`
+  - `icon`: `film`, `play`, `music`, `app` or the path of a PNG, JPG or WebP picture
+  - `command` and `args`: what to run
+  - `stop`: a command that ends it, needed for Flatpak apps
+  - `keepRunning`: stay open behind the home screen
+  - `fullscreen`: make its window fullscreen, `true` unless set
+  - `startTimeout`: seconds it may take to open a window, 60 unless set
+- `settingsCommand`: a program for "Settings" in the System menu, such as `xfce4-settings-manager`
+- `homeKey`: `Super+H` unless set. Other programs' shortcuts are not changed.
+- `sleep`: `false` hides Sleep, for a PC that must not or can't sleep
+- `mqtt`: `host`, `port`, `username`, `password`. Empty `host` means off.
+- `remotePower`: `false` keeps Home Assistant from restarting or shutting down the PC
+- `tv`: RS232 control of TCL TEN displays, off unless `enabled` is `true`. Tested with a simulated TV only.
 
 ## Home Assistant
 
-With the MQTT integration set up on the same broker, a device called Media PC appears by itself:
+With `mqtt.host` set and the MQTT integration on the same broker, one device appears by itself: an App
+selector, playback state with artist and title, play/pause, next, previous, restart and shut down, plus the TV
+when that is on. Anyone who can publish on the broker can use these, so give it a password.
 
-- App (choose Home, Jellyfin, YouTube or Navidrome)
-- Playback (playing, paused or idle, with artist and title), Play or pause, Next, Previous
-- Sleep, Restart, Shut down
-- TV, TV mute, TV input, TV volume, when `tv.enabled` is on
+## Logs
 
-MQTT cannot wake a PC that is asleep or off. For that, turn on Wake on LAN in the BIOS and use Home
-Assistant's Wake on LAN integration.
-
-Anyone who can publish on the broker can run these commands, so give the broker a password.
+In `~/.local/state/nocturne/`: `launcher.log` for what NOCTURNE did, `apps.log` for what the apps printed.
+Each keeps one older file.
 
 ## Build
 
 Needs the .NET 10 SDK.
 
     dotnet build
-    dotnet run --project tests/MediaLauncher.Tests
-    dotnet publish src/MediaLauncher -c Release -r linux-x64 --self-contained -p:DebugType=none -o dist/linux-x64
+    dotnet run --project tests/Nocturne.Tests
+    deploy/package.sh        # dist/nocturne-VERSION-linux-x64.tar.gz
 
-It also builds for `win-x64`, but the app commands in the config would need Windows ones, the keys above
-need another tool, and Playback is Linux only.
+Raise `<Version>` in `src/Nocturne/Nocturne.csproj` before packaging an update.
 
-`src/TclTv` is a copy of the TV library from `tv-control/csharp/TclTv`.
+| Path | |
+|---|---|
+| `src/Nocturne` | The launcher. `AppRunner` starts and closes apps, `Desktop` handles their windows, `Hub` runs commands. |
+| `src/TclTv` | RS232 library for the TV |
+| `deploy` | Session script, install, update, rollback and packaging |

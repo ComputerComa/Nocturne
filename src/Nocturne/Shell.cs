@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace MediaLauncher;
+namespace Nocturne;
 
 public static class Shell
 {
@@ -12,9 +12,15 @@ public static class Shell
             .Any(dir => suffixes.Any(s => File.Exists(Path.Combine(dir, command + s))));
     }
 
-    public static async Task RunAsync(string command, params string[] args)
+    public static Task RunAsync(string command, params string[] args) => RunAsync(command, args, quiet: false);
+
+    /// <summary>For a command whose complaints are expected and would only fill the log.</summary>
+    public static Task RunQuietlyAsync(string command, params string[] args) => RunAsync(command, args, quiet: true);
+
+    private static async Task RunAsync(string command, string[] args, bool quiet)
     {
-        using var process = Process.Start(new ProcessStartInfo(command, args) { UseShellExecute = false })
+        // What a quiet command prints goes into a pipe that nobody reads, which is fine for a line or two.
+        using var process = Process.Start(new ProcessStartInfo(command, args) { UseShellExecute = false, RedirectStandardError = quiet })
             ?? throw new InvalidOperationException($"{command} did not start");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);

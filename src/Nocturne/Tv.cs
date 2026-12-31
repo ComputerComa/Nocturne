@@ -1,6 +1,6 @@
 using TclDisplay;
 
-namespace MediaLauncher;
+namespace Nocturne;
 
 /// <summary>Null means the TV did not say.</summary>
 public sealed record TvState(bool Available, bool On, string? Input, int? Volume, bool? Muted)

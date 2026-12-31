@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace MediaLauncher;
+namespace Nocturne;
 
 /// <summary>Topics, and the message that makes Home Assistant create one device with all its entities.</summary>
 public sealed class Discovery(Config config, bool media, bool tv)
@@ -9,12 +9,12 @@ public sealed class Discovery(Config config, bool media, bool tv)
 
     public string Topic => $"{config.Mqtt.DiscoveryPrefix}/device/{_id}/config";
     public string BirthTopic => $"{config.Mqtt.DiscoveryPrefix}/status";
-    public string Availability => $"medialauncher/{_id}/availability";
-    public string AppState => $"medialauncher/{_id}/app";
-    public string MediaState => $"medialauncher/{_id}/media";
-    public string TvState => $"medialauncher/{_id}/tv";
-    public string TvAvailability => $"medialauncher/{_id}/tv/availability";
-    public string CommandPrefix => $"medialauncher/{_id}/command/";
+    public string Availability => $"nocturne/{_id}/availability";
+    public string AppState => $"nocturne/{_id}/app";
+    public string MediaState => $"nocturne/{_id}/media";
+    public string TvState => $"nocturne/{_id}/tv";
+    public string TvAvailability => $"nocturne/{_id}/tv/availability";
+    public string CommandPrefix => $"nocturne/{_id}/command/";
 
     public JsonObject Payload()
     {
@@ -68,7 +68,7 @@ public sealed class Discovery(Config config, bool media, bool tv)
         Add("next", "button", media, Button("Next", "mdi:skip-next", "media", "next"));
         Add("previous", "button", media, Button("Previous", "mdi:skip-previous", "media", "previous"));
 
-        Add("sleep", "button", config.RemotePower, Button("Sleep", "mdi:power-sleep", "power", "sleep"));
+        Add("sleep", "button", config is { RemotePower: true, Sleep: true }, Button("Sleep", "mdi:power-sleep", "power", "sleep"));
         Add("restart", "button", config.RemotePower, Button("Restart", "mdi:restart", "power", "restart"));
         Add("shutdown", "button", config.RemotePower, Button("Shut down", "mdi:power", "power", "shutdown"));
 
@@ -85,9 +85,9 @@ public sealed class Discovery(Config config, bool media, bool tv)
         {
             ["dev"] = new JsonObject
             {
-                ["ids"] = new JsonArray(_id), ["name"] = config.Mqtt.DeviceName, ["mdl"] = "Media Launcher",
+                ["ids"] = new JsonArray(_id), ["name"] = config.Mqtt.DeviceName, ["mdl"] = "Nocturne",
             },
-            ["o"] = new JsonObject { ["name"] = "medialauncher", ["sw"] = "0.1.0" },
+            ["o"] = new JsonObject { ["name"] = "nocturne", ["sw"] = typeof(Discovery).Assembly.GetName().Version!.ToString(3) },
             ["cmps"] = entities,
         };
     }

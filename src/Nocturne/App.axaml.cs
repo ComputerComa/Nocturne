@@ -4,7 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 
-namespace MediaLauncher;
+namespace Nocturne;
 
 public sealed class App : Application
 {
@@ -29,7 +29,7 @@ public sealed class App : Application
             Log.Write(problem);
         }
 
-        var hub = new Hub(config, Tv.Create(config.Tv), new Media());
+        var hub = new Hub(config, Tv.Create(config.Tv), new Media(), Desktop.Open());
         var mqtt = config.Mqtt.Host.Length > 0 ? new MqttBridge(hub) : null;
         var stop = new CancellationTokenSource();
 
@@ -37,8 +37,10 @@ public sealed class App : Application
             _signals.Add(PosixSignalRegistration.Create(signal, context =>
             {
                 context.Cancel = true;
-                Dispatcher.UIThread.Post(() => desktop.Shutdown());
+                // Not 0, so that the session script starts it again. "nocturne quit" ends it for good.
+                Dispatcher.UIThread.Post(() => desktop.Shutdown(143));
             }));
+        hub.QuitRequested += () => Dispatcher.UIThread.Post(() => desktop.Shutdown());
         desktop.Exit += (_, _) =>
         {
             stop.Cancel();
@@ -47,6 +49,12 @@ public sealed class App : Application
             hub.Dispose();
         };
 
+        // A bug in one handler should not take the whole screen down.
+        Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            Log.Write($"screen: {e.Exception}");
+            e.Handled = true;
+        };
         desktop.MainWindow = new MainWindow { DataContext = new MainViewModel(hub, mqtt, problem) };
         hub.Start();
         mqtt?.Start(stop.Token);

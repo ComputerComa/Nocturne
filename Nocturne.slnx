@@ -1,9 +1,9 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/MediaLauncher/MediaLauncher.csproj" />
+    <Project Path="src/Nocturne/Nocturne.csproj" />
     <Project Path="src/TclTv/TclTv.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/MediaLauncher.Tests/MediaLauncher.Tests.csproj" />
+    <Project Path="tests/Nocturne.Tests/Nocturne.Tests.csproj" />
   </Folder>
 </Solution>

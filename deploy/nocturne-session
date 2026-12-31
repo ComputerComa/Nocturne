@@ -1,0 +1,35 @@
+#!/bin/sh
+# Runs NOCTURNE in the logged-in user's desktop session and starts it again if it stops.
+# Started by the autostart entry that install.sh creates. "nocturne quit" ends it.
+
+[ "$(id -u)" -ne 0 ] || { echo "NOCTURNE must not run as root" >&2; exit 1; }
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/nocturne"
+mkdir -p "$state"
+# What the launched apps print. The launcher keeps its own log beside it.
+if [ -f "$state/apps.log" ]; then mv -f "$state/apps.log" "$state/apps.log.1"; fi
+exec >>"$state/apps.log" 2>&1
+
+quick=0
+while :; do
+    began=$(date +%s)
+    /opt/nocturne/current/nocturne
+    code=$?
+    [ "$code" -eq 0 ] && exit 0
+
+    # Logging out ends the launcher too. Do not come back in the next session.
+    if [ -n "${XDG_SESSION_ID:-}" ] && command -v loginctl >/dev/null; then
+        case "$(loginctl show-session "$XDG_SESSION_ID" -p State --value 2>/dev/null)" in
+            active | online) ;;
+            *) exit 0 ;;
+        esac
+    fi
+
+    if [ $(($(date +%s) - began)) -lt 10 ]; then quick=$((quick + 1)); else quick=0; fi
+    if [ "$quick" -ge 5 ]; then
+        echo "NOCTURNE stopped 5 times in a row right after starting (last code $code), giving up"
+        exit 1
+    fi
+    echo "NOCTURNE stopped with code $code, starting it again"
+    sleep 1
+done

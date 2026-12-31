@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 
-namespace MediaLauncher;
+namespace Nocturne;
 
 public static class Program
 {
@@ -12,7 +12,7 @@ public static class Program
         {
             if (Ipc.Parse(args) is not { } command)
             {
-                Console.Error.WriteLine("usage: medialauncher [home | launch <app id> | stop | play-pause | next | previous | tv on | tv off]");
+                Console.Error.WriteLine("usage: nocturne [home | launch <app id> | stop | quit | play-pause | next | previous | tv on | tv off]");
                 return 2;
             }
             if (Ipc.TrySend(command.Command, command.Value)) return 0;
@@ -23,6 +23,9 @@ public static class Program
         // A second start only brings the first one to the front.
         if (Ipc.TrySend("app", Hub.Home)) return 0;
 
+        Log.ToFile();
+        Log.Write($"NOCTURNE {typeof(Program).Assembly.GetName().Version!.ToString(3)} starting");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write($"crash: {e.ExceptionObject}");
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
     }
 

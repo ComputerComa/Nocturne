@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace MediaLauncher;
+namespace Nocturne;
 
 public sealed record MediaState(string Status, string Artist, string Title)
 {

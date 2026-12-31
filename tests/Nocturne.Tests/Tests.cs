@@ -1,5 +1,5 @@
 using System.Text.Json;
-using MediaLauncher;
+using Nocturne;
 using Xunit;
 
 public class ConfigTests
@@ -9,8 +9,7 @@ public class ConfigTests
     {
         var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, "sub", "config.json");
         var first = Config.Load(path);
-        Assert.Equal(["Jellyfin", "YouTube", "Navidrome"], first.Apps.Select(a => a.Name));
-        Assert.True(first.Apps[2].NeedsSetup);
+        Assert.Equal(["Jellyfin", "YouTube", "Music"], first.Apps.Select(a => a.Name));
         if (!OperatingSystem.IsWindows())
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
         Assert.Equal(first.Apps[0].Args, Config.Load(path).Apps[0].Args);

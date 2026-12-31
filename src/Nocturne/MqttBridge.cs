@@ -2,7 +2,7 @@ using System.Threading.Channels;
 using MQTTnet;
 using MQTTnet.Protocol;
 
-namespace MediaLauncher;
+namespace Nocturne;
 
 /// <summary>Publishes state to Home Assistant and runs the commands it sends.</summary>
 public sealed class MqttBridge
@@ -47,7 +47,7 @@ public sealed class MqttBridge
     {
         var mqtt = _hub.Config.Mqtt;
         var options = new MqttClientOptionsBuilder()
-            .WithClientId($"medialauncher-{mqtt.DeviceId}")
+            .WithClientId($"nocturne-{mqtt.DeviceId}")
             .WithTcpServer(mqtt.Host, mqtt.Port)
             .WithTlsOptions(o => o.UseTls(mqtt.Tls))
             .WithKeepAlivePeriod(TimeSpan.FromSeconds(30))
@@ -92,7 +92,7 @@ public sealed class MqttBridge
         else if (!message.Retain && message.Topic.StartsWith(_topics.CommandPrefix))
         {
             var command = message.Topic[_topics.CommandPrefix.Length..];
-            if (command != "power" || _hub.Config.RemotePower) _commands.Writer.TryWrite((command, value));
+            if (command != "quit" && (command != "power" || _hub.Config.RemotePower)) _commands.Writer.TryWrite((command, value));
         }
         return Task.CompletedTask;
     }

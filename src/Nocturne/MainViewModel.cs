@@ -1,8 +1,9 @@
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 
-namespace MediaLauncher;
+namespace Nocturne;
 
 public sealed partial class TileViewModel(AppEntry app) : ObservableObject
 {
@@ -10,6 +11,7 @@ public sealed partial class TileViewModel(AppEntry app) : ObservableObject
     public string Name => app.Name;
     public string Subtitle => app.Subtitle;
     public IBrush Background { get; } = Color.TryParse(app.Color, out var color) ? new SolidColorBrush(color) : Brushes.SlateGray;
+    public Bitmap? Picture { get; } = LoadPicture(app);
     public Geometry Icon { get; } = Geometry.Parse(app.Icon switch
     {
         "film" => "F0 M4,12 H92 V84 H4 Z M12,20 H22 V30 H12 Z M12,43 H22 V53 H12 Z M12,66 H22 V76 H12 Z M74,20 H84 V30 H74 Z M74,43 H84 V53 H74 Z M74,66 H84 V76 H74 Z M32,20 H64 V44 H32 Z M32,52 H64 V76 H32 Z",
@@ -19,6 +21,21 @@ public sealed partial class TileViewModel(AppEntry app) : ObservableObject
     });
 
     [ObservableProperty] public partial string Status { get; set; } = "";
+
+    private static Bitmap? LoadPicture(AppEntry app)
+    {
+        if (!app.Icon.Contains('/') && !app.Icon.Contains('\\')) return null;
+        try
+        {
+            using var file = File.OpenRead(Shell.ExpandHome(app.Icon));
+            return Bitmap.DecodeToHeight(file, 224);
+        }
+        catch (Exception e)
+        {
+            Log.Write($"icon of {app.Id}: {e.Message}");
+            return null;
+        }
+    }
 }
 
 public sealed partial class MainViewModel : ObservableObject
@@ -26,7 +43,6 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Hub _hub;
     private readonly MqttBridge? _mqtt;
     private readonly string? _configProblem;
-    private string? _lastRunning;
 
     public TileViewModel[] Tiles { get; }
     public bool HasTv => _hub.Tv.Enabled;
@@ -39,10 +55,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] public partial string Hint { get; set; } = "";
     [ObservableProperty] public partial string Notice { get; set; } = "";
     /// <summary>True while an app covers the home screen, so the window should be out of the way.</summary>
-    [ObservableProperty] public partial bool AppInFront { get; set; }
+    [ObservableProperty] public partial bool Covered { get; set; }
 
-    /// <summary>True when the app coming to the front was already running behind this screen.</summary>
-    public bool Resuming { get; private set; }
+    public Desktop? Desktop => _hub.Desktop;
 
     public MainViewModel(Hub hub, MqttBridge? mqtt, string? configProblem)
     {
@@ -66,8 +81,20 @@ public sealed partial class MainViewModel : ObservableObject
         Run("app", tile.App.Id);
     }
 
+    /// <summary>Gives up on an app that is still starting.</summary>
+    public void CancelStart() { if (_hub.Apps is { InFront: true, Ready: false }) StopApp(); }
+    public void DismissNotice()
+    {
+        Notice = _configProblem ?? "";
+        _hub.Apps.DismissError();
+    }
+
     public void StopApp() => Run("stop", "");
     public void Send(string mediaCommand) { if (_hub.Media.Available) Run("media", mediaCommand); }
+    public bool HasSettings => _hub.Config.Settings is not null;
+    public void OpenSettings() => _hub.OpenSettingsAsync().Forget("settings");
+    public void ShowDesktop() => Run("quit", "");
+    public bool HasSleep => _hub.Config.Sleep;
     public void Power(string action) => Run("power", action);
     public void TvOff() => Run("tv_power", "OFF");
 
@@ -90,7 +117,7 @@ public sealed partial class MainViewModel : ObservableObject
         var media = _hub.Media.State;
         foreach (var tile in Tiles)
             tile.Status = tile.App.Id != running?.Id ? tile.App.NeedsSetup ? "Needs its address" : ""
-                : media.Status switch { "playing" => "Playing", "paused" => "Paused", _ => "Open" };
+                : !_hub.Apps.Ready ? "Starting" : media.Status switch { "playing" => "Playing", "paused" => "Paused", _ => "Open" };
 
         Notice = _hub.Apps.Error ?? _configProblem ?? "";
         HomeAssistant = _mqtt switch { null => "", { Connected: true } => "Home Assistant connected", _ => "Home Assistant offline" };
@@ -103,15 +130,13 @@ public sealed partial class MainViewModel : ObservableObject
         };
         NowPlaying = running is null || media.Status == "idle" ? ""
             : string.Join(" by ", new[] { media.Title, media.Artist }.Where(s => s.Length > 0));
-        Hint = running is null ? "" : media.Status switch
+        Hint = running is null ? "" : !_hub.Apps.Ready ? "Esc to cancel" : media.Status switch
         {
             "playing" => "Space to pause, Delete to close",
             "paused" => "Space to play, Delete to close",
             _ => "Delete to close",
         };
-        Resuming = running is not null && running.Id == _lastRunning;
-        _lastRunning = running?.Id;
-        AppInFront = _hub.Apps.InFront;
+        Covered = _hub.Apps is { InFront: true, Ready: true };
     }
 
     private void UpdateClock()

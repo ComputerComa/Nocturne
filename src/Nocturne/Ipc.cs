@@ -1,14 +1,14 @@
 using System.IO.Pipes;
 
-namespace MediaLauncher;
+namespace Nocturne;
 
 /// <summary>
-/// Lets "medialauncher home" and friends reach the running launcher, for keys and remote buttons
+/// Lets "nocturne home" and friends reach the running launcher, for keys and remote buttons
 /// that have to work while an app is in front.
 /// </summary>
 public static class Ipc
 {
-    private static string PipeName => $"medialauncher-{Environment.UserName}";
+    private static string PipeName => $"nocturne-{Environment.UserName}";
 
     /// <summary>Turns command line words into a hub command, or null if they are not one.</summary>
     public static (string Command, string Value)? Parse(string[] args) => args switch
@@ -16,6 +16,7 @@ public static class Ipc
         ["home"] => ("app", Hub.Home),
         ["launch", var id] => ("app", id),
         ["stop"] => ("stop", ""),
+        ["quit"] => ("quit", ""),
         ["play-pause" or "next" or "previous"] => ("media", args[0]),
         ["tv", "on" or "off"] => ("tv_power", args[1].ToUpperInvariant()),
         _ => null,
