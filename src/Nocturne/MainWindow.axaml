@@ -144,12 +144,31 @@
       <Panel Name="SystemMenu" IsVisible="False" Background="#E606040B">
         <StackPanel Name="SystemItems" Width="520" Spacing="16" VerticalAlignment="Center">
           <Button Classes="plain" Content="Settings" Tag="settings" Click="OnSystemAction" IsVisible="{Binding HasSettings}" />
+          <Button Classes="plain" Content="Connect Home Assistant" Tag="pair" Click="OnSystemAction" IsVisible="{Binding CanPair}" />
           <Button Classes="plain" Content="Sleep" Tag="sleep" Click="OnSystemAction" IsVisible="{Binding HasSleep}" />
           <Button Classes="plain" Content="Restart" Tag="restart" Click="OnSystemAction" />
           <Button Classes="plain" Content="Shut down" Tag="shutdown" Click="OnSystemAction" />
           <Button Classes="plain" Content="Turn TV off" Tag="tv" Click="OnSystemAction" IsVisible="{Binding HasTv}" />
           <Button Classes="plain" Content="Desktop" Tag="desktop" Click="OnSystemAction" />
           <Button Classes="plain" Content="Cancel" Click="OnSystemAction" />
+        </StackPanel>
+      </Panel>
+
+      <Panel IsVisible="{Binding PairingCode, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Background="#F206040B">
+        <StackPanel Width="1100" Spacing="28" VerticalAlignment="Center">
+          <TextBlock Text="Connect Home Assistant" FontSize="54" FontWeight="SemiBold" />
+          <TextBlock Classes="quiet" TextWrapping="Wrap"
+                     Text="In Home Assistant, open Settings, Devices &amp; services, Add integration, and choose NOCTURNE. Then enter:" />
+          <StackPanel Spacing="4">
+            <TextBlock Classes="quiet" Text="Address" />
+            <TextBlock Text="{Binding PairingAddress}" FontSize="64" />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Classes="quiet" Text="Code" />
+            <TextBlock Text="{Binding PairingCode}" FontSize="120" FontWeight="SemiBold" LetterSpacing="8" Foreground="#B794F6" />
+          </StackPanel>
+          <TextBlock Classes="quiet" Text="The code works once, for 5 minutes." />
+          <Button Classes="plain" Content="Close" Click="OnPairingClick" Width="240" HorizontalAlignment="Left" />
         </StackPanel>
       </Panel>
     </Panel>

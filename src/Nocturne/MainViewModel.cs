@@ -41,7 +41,7 @@ public sealed partial class TileViewModel(AppEntry app) : ObservableObject
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly Hub _hub;
-    private readonly MqttBridge? _mqtt;
+    private readonly LinkServer? _link;
     private readonly string? _configProblem;
 
     public TileViewModel[] Tiles { get; }
@@ -57,16 +57,30 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>True while an app covers the home screen, so the window should be out of the way.</summary>
     [ObservableProperty] public partial bool Covered { get; set; }
 
+    /// <summary>Empty while the pairing screen is closed.</summary>
+    [ObservableProperty] public partial string PairingCode { get; set; } = "";
+    [ObservableProperty] public partial string PairingAddress { get; set; } = "";
+    public bool CanPair => _link is not null;
+
+    public void StartPairing()
+    {
+        if (_link is not { Port: > 0 }) { Notice = "Home Assistant can't connect right now. The log says why."; return; }
+        PairingAddress = $"{LinkServer.Address()}:{_link.Port}";
+        _link.StartPairing();
+    }
+
+    public void StopPairing() => _link?.StopPairing();
+
     public Desktop? Desktop => _hub.Desktop;
 
-    public MainViewModel(Hub hub, MqttBridge? mqtt, string? configProblem)
+    public MainViewModel(Hub hub, LinkServer? link, string? configProblem)
     {
-        (_hub, _mqtt, _configProblem) = (hub, mqtt, configProblem);
+        (_hub, _link, _configProblem) = (hub, link, configProblem);
         Tiles = [.. hub.Config.Apps.Select(a => new TileViewModel(a))];
         hub.Apps.Changed += RefreshSoon;
         hub.Media.Changed += RefreshSoon;
         hub.Tv.Changed += RefreshSoon;
-        if (mqtt is not null) mqtt.Changed += RefreshSoon;
+        if (link is not null) link.Changed += RefreshSoon;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (_, _) => UpdateClock();
         timer.Start();
@@ -120,7 +134,8 @@ public sealed partial class MainViewModel : ObservableObject
                 : !_hub.Apps.Ready ? "Starting" : media.Status switch { "playing" => "Playing", "paused" => "Paused", _ => "Open" };
 
         Notice = _hub.Apps.Error ?? _configProblem ?? "";
-        HomeAssistant = _mqtt switch { null => "", { Connected: true } => "Home Assistant connected", _ => "Home Assistant offline" };
+        HomeAssistant = _link switch { null or { Paired: false } => "", { Connected: true } => "Home Assistant connected", _ => "Home Assistant offline" };
+        RefreshPairing();
         TvText = !HasTv ? "" : _hub.Tv.State switch
         {
             { Available: false } => "TV not answering",
@@ -139,10 +154,17 @@ public sealed partial class MainViewModel : ObservableObject
         Covered = _hub.Apps is { InFront: true, Ready: true };
     }
 
+    private void RefreshPairing()
+    {
+        var code = _link?.Pairing.Code;
+        PairingCode = code is null ? "" : $"{code[..3]} {code[3..]}";
+    }
+
     private void UpdateClock()
     {
         var now = DateTime.Now;
         Time = now.ToShortTimeString();
         Date = now.ToString("dddd, MMMM d");
+        if (PairingCode.Length > 0) RefreshPairing(); // it runs out by itself
     }
 }

@@ -18,6 +18,18 @@ public sealed class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
+    private static LinkServer? OpenLink(Hub hub)
+    {
+        if (!hub.Config.HomeAssistant.Enabled) return null;
+        try { return new(hub, new LinkStore(LinkStore.DefaultFolder)); }
+        catch (Exception e)
+        {
+            // The home screen is worth more than the connection.
+            Log.Write($"no Home Assistant connection: {e.Message}");
+            return null;
+        }
+    }
+
     private void Start(IClassicDesktopStyleApplicationLifetime desktop)
     {
         var config = Config.Default;
@@ -30,7 +42,7 @@ public sealed class App : Application
         }
 
         var hub = new Hub(config, Tv.Create(config.Tv), new Media(), Desktop.Open());
-        var mqtt = config.Mqtt.Host.Length > 0 ? new MqttBridge(hub) : null;
+        var link = OpenLink(hub);
         var stop = new CancellationTokenSource();
 
         foreach (var signal in new[] { PosixSignal.SIGTERM, PosixSignal.SIGINT })
@@ -44,8 +56,8 @@ public sealed class App : Application
         desktop.Exit += (_, _) =>
         {
             stop.Cancel();
-            // Off the UI thread, which is blocked here until both are done.
-            Task.Run(() => Task.WhenAll(hub.Apps.StopAsync(), mqtt?.StopAsync() ?? Task.CompletedTask)).Wait(TimeSpan.FromSeconds(6));
+            // Off the UI thread, which is blocked here until it is done.
+            Task.Run(hub.Apps.StopAsync).Wait(TimeSpan.FromSeconds(6));
             hub.Dispose();
         };
 
@@ -55,9 +67,9 @@ public sealed class App : Application
             Log.Write($"screen: {e.Exception}");
             e.Handled = true;
         };
-        desktop.MainWindow = new MainWindow { DataContext = new MainViewModel(hub, mqtt, problem) };
+        desktop.MainWindow = new MainWindow { DataContext = new MainViewModel(hub, link, problem) };
         hub.Start();
-        mqtt?.Start(stop.Token);
+        link?.RunAsync(stop.Token).Forget("Home Assistant");
         Ipc.ListenAsync(hub, stop.Token).Forget("command line");
     }
 }

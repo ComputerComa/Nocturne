@@ -46,6 +46,7 @@ After `replaced`, log out and in. `install.sh` brings NOCTURNE back.
 | `/usr/local/share/applications/nocturne.desktop` | Entry in the applications menu |
 | `~/.config/autostart/nocturne.desktop` | Starts it with the session |
 | `~/.config/nocturne/` | Settings and icons, never overwritten |
+| `~/.local/share/nocturne/` | Certificate and pairings for Home Assistant, private to the user |
 | `~/.local/state/nocturne/` | Logs |
 
 ## How it recovers

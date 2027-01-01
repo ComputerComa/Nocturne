@@ -2,7 +2,7 @@
 
 A fullscreen home screen for a media center PC on Linux and Xorg, written in C# with Avalonia. It opens
 media apps such as Jellyfin, VacuumTube (YouTube) and Feishin (Navidrome), brings you back when they close,
-and can appear in Home Assistant through MQTT.
+and Home Assistant can show and control it.
 
 - [Install, update, roll back](docs/DEPLOYMENT.md)
 
@@ -42,20 +42,21 @@ defaults are used until it is fixed.
 - `settingsCommand`: a program for "Settings" in the System menu, such as `xfce4-settings-manager`
 - `homeKey`: `Super+H` unless set. Other programs' shortcuts are not changed.
 - `sleep`: `false` hides Sleep, for a PC that must not or can't sleep
-- `mqtt`: `host`, `port`, `username`, `password`. Empty `host` means off.
+- `homeAssistant`: `enabled`, `true` unless set; `port`, 8765 unless set; `name`, what the PC is called there, its
+  host name unless set. An `mqtt` section from an older version is ignored.
 - `remotePower`: `false` keeps Home Assistant from restarting or shutting down the PC
 - `tv`: RS232 control of TCL TEN displays, off unless `enabled` is `true`. Tested with a simulated TV only.
 
 ## Home Assistant
 
-With `mqtt.host` set and the MQTT integration on the same broker, one device appears by itself: an App
-selector, playback state with artist and title, play/pause, next, previous, restart and shut down, plus the TV
-when that is on.
+Install the [NOCTURNE integration](https://github.com/ComputerComa/nocturne-homeassistant) in Home Assistant. On the
+TV, open System and choose "Connect Home Assistant", then add the integration with the address and code shown.
 
-For a media player with artwork, volume and seeking, also install the
-[NOCTURNE plugin](https://github.com/ComputerComa/nocturne-homeassistant). Volume needs `wpctl` on the PC.
+Home Assistant connects to the PC on TCP port 8765, without a broker. The connection is encrypted. A code works
+once, for 5 minutes and 5 tries, and only while the TV shows it. After that Home Assistant has its own token, and
+nothing else gets an answer. To disconnect everything, delete `~/.local/share/nocturne/` and restart NOCTURNE.
 
-Anyone who can publish on the broker can use these, so give it a password.
+Volume needs `wpctl` on the PC, and playback needs `playerctl`.
 
 ## Logs
 
@@ -74,6 +75,6 @@ Raise `<Version>` in `src/Nocturne/Nocturne.csproj` before packaging an update.
 
 | Path | |
 |---|---|
-| `src/Nocturne` | The launcher. `AppRunner` starts and closes apps, `Desktop` handles their windows, `Hub` runs commands. |
+| `src/Nocturne` | The launcher. `AppRunner` starts and closes apps, `Desktop` handles their windows, `Hub` runs commands, `LinkServer` talks to Home Assistant. |
 | `src/TclTv` | RS232 library for the TV |
 | `deploy` | Session script, install, update, rollback and packaging |

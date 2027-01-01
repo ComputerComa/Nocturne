@@ -26,18 +26,13 @@ public sealed record AppEntry
     public bool NeedsSetup => Args.Append(Command).Any(a => a.Contains("CHANGE-ME"));
 }
 
-public sealed record MqttConfig
+public sealed record HomeAssistantConfig
 {
-    /// <summary>Empty turns MQTT off.</summary>
-    public string Host { get; init; } = "";
-    public int Port { get; init; } = 1883;
-    public bool Tls { get; init; }
-    public string Username { get; init; } = "";
-    public string Password { get; init; } = "";
-    public string DiscoveryPrefix { get; init; } = "homeassistant";
-    /// <summary>Used in topics and entity ids. Changing it creates a new device in Home Assistant.</summary>
-    public string DeviceId { get; init; } = "media-pc";
-    public string DeviceName { get; init; } = "Nocturne";
+    /// <summary>Lets the Home Assistant plugin connect, once it was paired on the TV.</summary>
+    public bool Enabled { get; init; } = true;
+    public int Port { get; init; } = 8765;
+    /// <summary>What the PC is called in Home Assistant. Empty means its host name.</summary>
+    public string Name { get; init; } = "";
 }
 
 public enum TvMode { Power, Screen }
@@ -57,7 +52,10 @@ public sealed record TvConfig
 public sealed record Config
 {
     public AppEntry[] Apps { get; init; } = [];
-    public MqttConfig Mqtt { get; init; } = new();
+    public HomeAssistantConfig HomeAssistant { get; init; } = new();
+    /// <summary>Not used. Settings from before version 1.1 have it, and should still load.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? Mqtt { get; init; }
     public TvConfig Tv { get; init; } = new();
     /// <summary>Let Home Assistant put the PC to sleep, restart it and shut it down.</summary>
     public bool RemotePower { get; init; } = true;
@@ -122,8 +120,8 @@ public sealed record Config
         if (config.Apps.Select(a => a.Id).Distinct().Count() != config.Apps.Length
             || config.Apps.Select(a => a.Name).Append(Hub.Home).Distinct().Count() != config.Apps.Length + 1)
             throw new JsonException($"Every app needs its own id and name, and \"{Hub.Home}\" is reserved.");
-        if (config.Mqtt.DeviceId.Length == 0 || !config.Mqtt.DeviceId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
-            throw new JsonException("mqtt.deviceId may only use letters, digits, - and _.");
+        if (config.HomeAssistant.Port is < 1024 or > 65535)
+            throw new JsonException("homeAssistant.port must be from 1024 to 65535.");
         if (config.Tv.Input is not ("HDMI1" or "HDMI2"))
             throw new JsonException("tv.input must be HDMI1 or HDMI2.");
         return config;
@@ -136,7 +134,7 @@ public sealed record Config
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
-            // The file will hold the MQTT password.
+            // App arguments can hold passwords.
             if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
             using var writer = new StreamWriter(path, options);
             writer.WriteLine(JsonSerializer.Serialize(Default, Json));

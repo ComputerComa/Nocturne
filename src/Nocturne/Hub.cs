@@ -23,6 +23,9 @@ public sealed class Hub(Config config, Tv tv, Media media, Desktop? desktop = nu
 
     public string CurrentApp => Apps is { InFront: true, Running: { } app } && app.Id != "settings" ? app.Name : Home;
 
+    /// <summary>What Home Assistant may do to the PC.</summary>
+    public string[] PowerActions => !config.RemotePower ? [] : config.Sleep ? PowerCommands : [.. PowerCommands.Where(p => p != "sleep")];
+
     public void Start()
     {
         media.WatchAsync(_stop.Token).Forget("media");
@@ -81,6 +84,12 @@ public sealed class Hub(Config config, Tv tv, Media media, Desktop? desktop = nu
             },
             ["volume"] = Volume.State is not { } volume ? null
                 : new JsonObject { ["level"] = volume.Level, ["muted"] = volume.Muted },
+            ["power"] = new JsonArray([.. PowerActions.Select(p => (JsonNode)p)]),
+            ["tv"] = !tv.Enabled ? null : new JsonObject
+            {
+                ["available"] = tv.State.Available, ["on"] = tv.State.On, ["muted"] = tv.State.Muted,
+                ["volume"] = tv.State.Volume, ["input"] = tv.State.Input, ["inputs"] = new JsonArray([.. Tv.Inputs.Select(i => (JsonNode)i)]),
+            },
         };
     }
 

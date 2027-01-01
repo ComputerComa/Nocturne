@@ -1,3 +1,5 @@
+using System.Net.WebSockets;
+using System.Text;
 using System.Text.Json;
 using Nocturne;
 using Xunit;
@@ -16,34 +18,121 @@ public class ConfigTests
     }
 
     [Theory]
-    [InlineData("""{"mqtt":{"hots":"x"}}""")]
-    [InlineData("""{"mqtt":{"deviceId":"a/b"}}""")]
+    [InlineData("""{"homeAssistant":{"prot":8765}}""")]
+    [InlineData("""{"homeAssistant":{"port":80}}""")]
     [InlineData("""{"tv":{"input":"HDMI3"}}""")]
     [InlineData("""{"apps":[{"id":"a","name":"Home","command":"x"}]}""")]
     public void Mistakes_are_reported(string json) => Assert.Throws<JsonException>(() => Config.Parse(json));
 }
 
-public class DiscoveryTests
+public class OldConfigTests
 {
     [Fact]
-    public void Every_enabled_entity_is_complete()
+    public void Settings_with_mqtt_still_load() =>
+        Assert.True(Config.Parse("""{"mqtt":{"host":"","deviceId":"x"}}""").HomeAssistant.Enabled);
+}
+
+public class LinkTests
+{
+    private sealed class Clock : TimeProvider
     {
-        var entities = new Discovery(Config.Default, media: true, tv: true).Payload()["cmps"]!.AsObject();
-        Assert.Equal(12, entities.Count);
-        Assert.All(entities, e =>
-        {
-            Assert.NotNull(e.Value!["p"]);
-            Assert.NotNull(e.Value!["unique_id"]);
-            Assert.NotNull(e.Value!["availability"]);
-        });
+        public DateTimeOffset Now = DateTimeOffset.UnixEpoch;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private static string Wrong(string code) => code == "000000" ? "000001" : "000000";
+
+    [Fact]
+    public void A_code_works_once()
+    {
+        var pairing = new Pairing(new Clock());
+        Assert.Equal("pairing_closed", pairing.Try("123456"));
+        pairing.Start();
+        var code = pairing.Code!;
+        Assert.Equal("wrong_code", pairing.Try(Wrong(code)));
+        Assert.Null(pairing.Try(code));
+        Assert.Equal("pairing_closed", pairing.Try(code));
     }
 
     [Fact]
-    public void Disabled_features_are_removed_from_Home_Assistant()
+    public void A_code_ends_after_five_tries_or_its_time()
     {
-        var config = Config.Default with { RemotePower = false };
-        var entities = new Discovery(config, media: false, tv: false).Payload()["cmps"]!.AsObject();
-        Assert.Equal("app", Assert.Single(entities, e => e.Value!.AsObject().Count > 1).Key);
+        var clock = new Clock();
+        var pairing = new Pairing(clock);
+        pairing.Start();
+        var code = pairing.Code!;
+        for (var i = 0; i < 5; i++) Assert.Equal("wrong_code", pairing.Try(Wrong(code)));
+        Assert.Equal("pairing_closed", pairing.Try(code));
+        pairing.Start();
+        code = pairing.Code!;
+        clock.Now += Pairing.Lifetime;
+        Assert.Equal("pairing_closed", pairing.Try(code));
+        Assert.Null(pairing.Code);
+    }
+
+    [Fact]
+    public void Tokens_survive_a_restart_until_forgotten_and_are_not_readable()
+    {
+        var folder = Path.Combine(Directory.CreateTempSubdirectory().FullName, "x");
+        var store = new LinkStore(folder);
+        Assert.False(store.Paired);
+        var token = store.NewToken();
+        var again = new LinkStore(folder);
+        Assert.True(again.Knows(token));
+        Assert.Equal((store.Id, store.Certificate.Thumbprint), (again.Id, again.Certificate.Thumbprint));
+        Assert.All(Directory.GetFiles(folder), f => Assert.DoesNotContain(token, File.ReadAllText(f)));
+        if (!OperatingSystem.IsWindows())
+            Assert.All(Directory.GetFiles(folder), f => Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(f)));
+        again.Forget(token);
+        Assert.False(new LinkStore(folder).Paired);
+    }
+
+    [Fact]
+    public async Task Over_the_network_a_code_gives_a_token_and_a_token_obeys_remotePower()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var hub = new Hub(Config.Default with { RemotePower = false, HomeAssistant = new() { Port = 0 } }, Tv.Create(new()), new Media());
+        var server = new LinkServer(hub, new LinkStore(Path.Combine(Directory.CreateTempSubdirectory().FullName, "x")));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        server.RunAsync(stop.Token).Forget("test");
+        while (server.Port == 0) await Task.Delay(10, ct);
+
+        async Task<JsonElement[]> Talk(int answers, params string[] messages)
+        {
+            using var socket = new ClientWebSocket();
+            socket.Options.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+            await socket.ConnectAsync(new($"wss://127.0.0.1:{server.Port}/nocturne"), ct);
+            foreach (var m in messages) await socket.SendAsync(Encoding.UTF8.GetBytes(m), WebSocketMessageType.Text, true, ct);
+            var got = new List<JsonElement>();
+            var buffer = new byte[20000];
+            while (got.Count < answers)
+            {
+                var part = await socket.ReceiveAsync(buffer, ct);
+                got.Add(JsonDocument.Parse(buffer.AsMemory(0, part.Count)).RootElement.Clone());
+            }
+            return [.. got];
+        }
+
+        Assert.Equal("not_paired", (await Talk(1, """{"type":"auth","token":""}"""))[0].GetProperty("error").GetString());
+        Assert.Equal("pairing_closed", (await Talk(1, """{"type":"pair","code":""}"""))[0].GetProperty("error").GetString());
+        server.StartPairing();
+        var token = (await Talk(1, $$"""{"type":"pair","code":"{{server.Pairing.Code}}"}"""))[0].GetProperty("token").GetString();
+        foreach (var (command, value) in new[] { ("power", "restart"), ("quit", "") })
+        {
+            var answers = await Talk(3, $$"""{"type":"auth","token":"{{token}}"}""", $$"""{"type":"command","id":7,"command":"{{command}}","value":"{{value}}"}""");
+            var result = answers.Single(a => a.GetProperty("type").GetString() == "result");
+            Assert.Contains("not allowed", result.GetProperty("error").GetString());
+        }
+        await stop.CancelAsync();
+    }
+
+    [Fact]
+    public void Remote_power_follows_the_settings()
+    {
+        string[] Actions(Config config) { using var hub = new Hub(config, Tv.Create(new()), new Media()); return hub.PowerActions; }
+        Assert.Equal(["sleep", "restart", "shutdown"], Actions(Config.Default));
+        Assert.Equal(["restart", "shutdown"], Actions(Config.Default with { Sleep = false }));
+        Assert.Empty(Actions(Config.Default with { RemotePower = false }));
     }
 }
 

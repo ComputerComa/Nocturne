@@ -91,6 +91,11 @@ public sealed partial class MainWindow : Window
     {
         Cursor = Hidden;
         Model.DismissNotice();
+        if (Model.PairingCode.Length > 0)
+        {
+            if (action is NavAction.Back or NavAction.Select) Model.StopPairing();
+            return;
+        }
         if (SystemMenu.IsVisible)
         {
             switch (action)
@@ -166,6 +171,8 @@ public sealed partial class MainWindow : Window
         SystemButtons[0].Focus(NavigationMethod.Directional);
     }
 
+    private void OnPairingClick(object? sender, RoutedEventArgs e) => Model.StopPairing();
+
     private void OnSystemAction(object? sender, RoutedEventArgs e)
     {
         CloseSystemMenu();
@@ -173,6 +180,7 @@ public sealed partial class MainWindow : Window
         {
             case "settings": Model.OpenSettings(); break;
             case "desktop": Model.ShowDesktop(); break;
+            case "pair": Model.StartPairing(); break;
             case "tv": Model.TvOff(); break;
             case string action: Model.Power(action); break;
         }
