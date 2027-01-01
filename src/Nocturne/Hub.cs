@@ -104,7 +104,12 @@ public sealed class Hub(Config config, Tv tv, Media media, Desktop? desktop = nu
             try { await tv.OffAsync().ConfigureAwait(false); }
             catch (Exception e) { Log.Write($"TV off: {e.Message}"); }
         }
-        await Shell.RunAsync(command[0], command[1..]).ConfigureAwait(false);
+        try { await Shell.RunAsync(command[0], command[1..]).ConfigureAwait(false); }
+        catch (Exception e)
+        {
+            var what = action switch { "sleep" => "go to sleep", "restart" => "restart", _ => "shut down" };
+            throw new InvalidOperationException($"The PC did not {what}. It may not be allowed from this session ({e.Message}).", e);
+        }
     }
 
     private static string[] PowerCommand(string action) => (action, OperatingSystem.IsWindows()) switch
